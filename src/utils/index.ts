@@ -1,4 +1,3 @@
-import { RedisClient } from '../types.js'
 import createEval from './createEval.js'
 
 export { createEval }
@@ -27,7 +26,4 @@ export function delay(ms: number, signal?: AbortSignal): Promise<void> {
   })
 }
 
-export function getConnectionName(client: RedisClient): string {
-  const connectionName = client.options?.connectionName
-  return connectionName ? `<${connectionName}>` : '<unknown client>'
-}
+export { getConnectionName } from './client.js'

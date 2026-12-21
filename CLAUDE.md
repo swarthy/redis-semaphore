@@ -13,6 +13,8 @@ yarn lint                 # oxlint --type-aware . (type-aware; needs a clean `ts
 yarn build                # rm -rf lib && tsc -b tsconfig.build.json
 ```
 
+The whole suite can run against node-redis instead of ioredis: `yarn test:node-redis` (sets `TEST_REDIS_CLIENT=node-redis`; default is ioredis). `test/redisClient.ts` picks the client; in node-redis mode it adds the few ioredis-named helpers the tests use (`zadd`, `zrange`, `zcard`, `pttl`, `flushdb`) onto the node-redis instance, and the `ioredis-mock` blocks are skipped. CI runs this against `redis@^4`, `^5` and `^6`. The two modes share the same docker nodes, so never run them concurrently.
+
 Run a single test file or test case with vitest directly, e.g. `yarn vitest run test/src/RedisMutex.test.ts` or `yarn vitest run -t "should acquire and release lock"`.
 
 Tests run against real Redis (via `test/redisClient.ts`, which connects `client1`/`client2`/`client3` to `redis://127.0.0.1:600{1,2,3}` or `$REDIS_URI{1,2,3}`) and against `ioredis-mock`. Test files run one at a time (`fileParallelism: false` in `vitest.config.ts`) because several suites intentionally stop/start the shared docker-compose redis nodes (quorum failover tests) and share global clients.

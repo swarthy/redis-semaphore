@@ -1,6 +1,7 @@
 import createDebug from 'debug'
 import { delIfEqualLua } from '../mutex/release.js'
 import { RedisClient } from '../types.js'
+import { redisSetNXPX } from '../utils/client.js'
 import { delay } from '../utils/index.js'
 import { getQuorum, smartSum } from '../utils/redlock.js'
 
@@ -34,8 +35,7 @@ export async function acquireRedlockMutex(
     abortSignal?.throwIfAborted()
     debug(key, identifier, 'attempt', attempt)
     const promises = clients.map(client =>
-      client
-        .set(key, identifier, 'PX', lockTimeout, 'NX')
+      redisSetNXPX(client, key, identifier, lockTimeout)
         .then(result => (result === 'OK' ? 1 : 0))
         .catch(() => 0)
     )

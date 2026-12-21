@@ -15,6 +15,7 @@
   "scripts": {
     "lint": "oxlint --type-aware .",
     "test": "vitest run",
+    "test:node-redis": "TEST_REDIS_CLIENT=node-redis vitest run",
     "test-ci-with-coverage": "vitest run --coverage && cat coverage/lcov.info | coveralls",
     "coverage-html": "vitest run --coverage",
     "converalls": "vitest run --coverage && cat coverage/lcov.info | coveralls",
@@ -46,6 +47,7 @@
     "ioredis-mock": "8.13.1",
     "oxlint": "1.82.0",
     "oxlint-tsgolint": "7.0.2001",
+    "redis": "6.4.0",
     "snyk": "1.1307.2",
     "typescript": "7.0.2",
     "vite": "8.3.0",
@@ -55,10 +57,14 @@
     "node": ">=22.12.0"
   },
   "peerDependencies": {
-    "ioredis": "^4.1.0 || ^5 || ^6"
+    "ioredis": "^4.1.0 || ^5 || ^6",
+    "redis": "^4 || ^5 || ^6"
   },
   "peerDependenciesMeta": {
     "ioredis": {
+      "optional": true
+    },
+    "redis": {
       "optional": true
     }
   },

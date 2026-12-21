@@ -4,6 +4,7 @@ import { refreshLua } from '../semaphore/refresh/lua.js'
 import { getQuorum, smartSum } from '../utils/redlock.js'
 
 import type { RedisClient } from '../types.js'
+import { redisZRem } from '../utils/client.js'
 
 const debug = createDebug('redis-semaphore:redlock-semaphore:refresh')
 
@@ -52,7 +53,7 @@ export async function refreshRedlockSemaphore(
     return true
   } else {
     const promises = clients.map(client =>
-      client.zrem(key, identifier).catch(() => 0)
+      redisZRem(client, key, identifier).catch(() => 0)
     )
     await Promise.all(promises)
     return false

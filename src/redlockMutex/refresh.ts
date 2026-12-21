@@ -2,6 +2,7 @@ import createDebug from 'debug'
 import { expireIfEqualLua } from '../mutex/refresh.js'
 import { delIfEqualLua } from '../mutex/release.js'
 import { RedisClient } from '../types.js'
+import { redisSetNXPX } from '../utils/client.js'
 import { getQuorum, smartSum } from '../utils/redlock.js'
 
 const debug = createDebug('redis-semaphore:redlock-mutex:refresh')
@@ -34,8 +35,7 @@ export async function refreshRedlockMutex(
           return failedClients
         }, [])
         .map(client =>
-          client
-            .set(key, identifier, 'PX', lockTimeout, 'NX')
+          redisSetNXPX(client, key, identifier, lockTimeout)
             .then(result => (result === 'OK' ? 1 : 0))
             .catch(() => 0)
         )

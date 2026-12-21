@@ -63,3 +63,31 @@ jobs:
       - run: docker compose run waiter
 
       - run: yarn test
+
+  node-redis-compat:
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        redis-version: ['^4', '^5', '^6']
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'yarn'
+
+      - run: yarn install --immutable
+      # node-redis (`redis`) is an optional peer dependency (`^4 || ^5 || ^6`); swap in each
+      # supported major and run the whole suite against it (`TEST_REDIS_CLIENT=node-redis`).
+      - run: yarn up redis@${{ matrix.redis-version }}
+
+      - run: docker compose up -d redis1 redis2 redis3
+      - run: docker compose run waiter
+
+      - run: yarn test:node-redis

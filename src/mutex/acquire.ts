@@ -1,5 +1,6 @@
 import createDebug from 'debug'
 import { RedisClient } from '../types.js'
+import { redisSetNXPX } from '../utils/client.js'
 import { delay } from '../utils/index.js'
 
 const debug = createDebug('redis-semaphore:mutex:acquire')
@@ -30,7 +31,7 @@ export async function acquireMutex(
   while (Date.now() < end && ++attempt <= acquireAttemptsLimit) {
     abortSignal?.throwIfAborted()
     debug(key, identifier, 'attempt', attempt)
-    const result = await client.set(key, identifier, 'PX', lockTimeout, 'NX')
+    const result = await redisSetNXPX(client, key, identifier, lockTimeout)
     debug('result', typeof result, result)
     if (result === 'OK') {
       debug(key, identifier, 'acquired')

@@ -1,7 +1,7 @@
 import { createHash } from 'crypto'
 import createDebug from 'debug'
 import { RedisClient } from '../types.js'
-import { getConnectionName } from './index.js'
+import { getConnectionName, redisEval, redisEvalSha } from './client.js'
 
 const debug = createDebug('redis-semaphore:eval')
 
@@ -28,17 +28,13 @@ export default function createEval<Args extends Array<number | string>, Result>(
     debug(connectionName, sha1, 'attempt, args:', evalSHAArgs)
     try {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Result is caller-supplied and unrelated to the untyped eval return
-      return (await client.evalsha(sha1, keysCount, ...args)) as Result
+      return (await redisEvalSha(client, sha1, keysCount, args)) as Result
     } catch (err) {
       if (err instanceof Error && isNoScriptError(err)) {
         const evalArgs = [script, keysCount, ...args]
         debug(connectionName, sha1, 'fallback to eval, args:', evalArgs)
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Result is caller-supplied and unrelated to the untyped eval return
-        return (await client.eval(
-          script,
-          keysCount,
-          ...args
-        )) as Result
+        return (await redisEval(client, script, keysCount, args)) as Result
       } else {
         throw err
       }

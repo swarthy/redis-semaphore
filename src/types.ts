@@ -2,15 +2,26 @@ import LostLockError from './errors/LostLockError.js'
 import { Lock } from './Lock.js'
 
 import type * as ioredis from 'ioredis'
+import type { RedisClientType, RedisClusterType } from 'redis'
 
 /**
  * ioredis-like Redis client
  */
-export type RedisClient = Pick<
+export type IORedisLike = Pick<
   ioredis.Redis,
   'eval' | 'evalsha' | 'get' | 'set' | 'zrem'
 > &
   Partial<Pick<ioredis.Redis, 'options'>>
+
+/**
+ * node-redis-like client (`redis` v4+): standalone client or cluster
+ */
+export type NodeRedisLike = Pick<
+  RedisClientType | RedisClusterType,
+  'eval' | 'evalSha' | 'set' | 'zRem'
+> & { options?: { name?: string } }
+
+export type RedisClient = IORedisLike | NodeRedisLike
 
 export interface LockLostCallback {
   (this: Lock, err: LostLockError): void
