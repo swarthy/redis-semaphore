@@ -1,12 +1,27 @@
 import Redis from 'ioredis'
 import type RedisMockCtor from 'ioredis-mock'
 import { once } from 'node:events'
+import { createClient as createNodeRedisClient } from 'redis'
+import { getConnectionName } from '../src/utils/index.js'
 
-function createClient(num: number) {
-  const serverURL =
-    process.env[`REDIS_URI${num}`] || `redis://127.0.0.1:${6000 + num}`
-  const client = new Redis(serverURL, {
-    connectionName: `client${num}`,
+/**
+ * Which client library the whole suite runs against. Defaults to ioredis;
+ * `TEST_REDIS_CLIENT=node-redis` (see `yarn test:node-redis`) switches every test to node-redis.
+ */
+if (process.env.TEST_REDIS_CLIENT && !['ioredis', 'node-redis'].includes(process.env.TEST_REDIS_CLIENT) ) {
+  throw new Error(
+    `Unknown TEST_REDIS_CLIENT "${process.env.TEST_REDIS_CLIENT}", expected "ioredis" or "node-redis"`
+  )
+}
+export const useNodeRedis = process.env.TEST_REDIS_CLIENT === 'node-redis'
+
+function serverURL(num: number) {
+  return process.env[`REDIS_URI${num}`] || `redis://127.0.0.1:${6000 + num}`
+}
+
+function createIORedisClient(num: number | undefined) {
+  const client = new Redis(serverURL(num ?? 0), {
+    ...(num && { connectionName: `client${num}` }),
     lazyConnect: true,
     enableOfflineQueue: false,
     autoResendUnfulfilledCommands: false, // dont queue commands while server is offline (dont break test logic)
@@ -25,6 +40,65 @@ function createClient(num: number) {
   return client
 }
 
+function createNodeRedisTestClient(num: number | undefined) {
+  const client = createNodeRedisClient({
+    url: serverURL(num ?? 0),
+    ...(num && { name: `client${num}` }),
+    disableOfflineQueue: true, // dont queue commands while server is offline (dont break test logic)
+    socket: {
+      reconnectStrategy: () => 100 // for tests we disable increasing timeout
+    }
+  })
+  client.on('error', err => {
+    console.log('Redis client error:', err.message)
+  })
+  // The tests were written against ioredis' API. Expose the handful of commands they use
+  // under their ioredis names/shapes *on the node-redis instance itself*, so the library
+  // under test still receives an unmodified node-redis client.
+  return Object.assign(client, {
+    zadd(key: string, ...scoresAndMembers: Array<string | number>) {
+      const members = []
+      for (let i = 0; i < scoresAndMembers.length; i += 2) {
+        members.push({
+          score: Number(scoresAndMembers[i]),
+          value: String(scoresAndMembers[i + 1])
+        })
+      }
+      return client.zAdd(key, members)
+    },
+    async zrange(
+      key: string,
+      start: number,
+      stop: number,
+      withScores?: 'WITHSCORES'
+    ) {
+      if (!withScores) {
+        return client.zRange(key, start, stop)
+      }
+      const entries = await client.zRangeWithScores(key, start, stop)
+      return entries.flatMap(({ value, score }) => [value, String(score)])
+    },
+    zcard: (key: string) => client.zCard(key),
+    pttl: (key: string) => client.pTTL(key),
+    flushdb: () => client.flushDb()
+  })
+}
+
+// The test files are typed against the ioredis client. In node-redis mode the helper methods
+// above make the node-redis client structurally usable the same way, hence the cast.
+function createClient(num: number): Redis {
+  return useNodeRedis
+    ? (createNodeRedisTestClient(num) as unknown as Redis)
+    : createIORedisClient(num)
+}
+
+/** A client with no connection name configured. */
+export function createUnnamedClient(): Redis {
+  return useNodeRedis
+    ? (createNodeRedisTestClient(undefined) as unknown as Redis)
+    : createIORedisClient(undefined)
+}
+
 export const client1 = createClient(1)
 export const client2 = createClient(2)
 export const client3 = createClient(3)
@@ -36,14 +110,17 @@ export const allClients = [client1, client2, client3]
 // that import throws, so it's done dynamically and the "ioredis-mock support" describe
 // blocks are skipped when it's unavailable, instead of failing every test file that imports
 // this module.
-export let ioredisMockAvailable = true
+// ioredis-mock only makes sense when the suite runs against ioredis.
+export let ioredisMockAvailable = !useNodeRedis
 let RedisMock: typeof RedisMockCtor | undefined
 
-try {
-  RedisMock = (await import('ioredis-mock')).default
-  await import('./ioredisMockCompat.js')
-} catch {
-  ioredisMockAvailable = false
+if (ioredisMockAvailable) {
+  try {
+    RedisMock = (await import('ioredis-mock')).default
+    await import('./ioredisMockCompat.js')
+  } catch {
+    ioredisMockAvailable = false
+  }
 }
 
 function createClientMock(num: number) {
@@ -76,12 +153,18 @@ beforeAll(async () => {
   await Promise.all(allClientMocks.map(c => c.connect()))
 })
 
+function isReady(client: Redis): boolean {
+  return useNodeRedis
+    ? (client as unknown as { isReady: boolean }).isReady
+    : client.status === 'ready'
+}
+
 beforeEach(async () => {
   await Promise.all(
     allClients.map(c => {
-      if (c.status !== 'ready') {
+      if (!isReady(c)) {
         console.warn(
-          `client ${c.options.connectionName} status = ${c.status}. Wait for ready.`
+          `client ${getConnectionName(c)} is not ready. Wait for ready.`
         )
         return once(c, 'ready')
       }

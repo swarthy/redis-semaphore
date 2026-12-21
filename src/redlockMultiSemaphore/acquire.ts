@@ -1,6 +1,7 @@
 import createDebug from 'debug'
 import { acquireLua } from '../multiSemaphore/acquire/lua.js'
 import { RedisClient } from '../types.js'
+import { redisZRem } from '../utils/client.js'
 import { delay } from '../utils/index.js'
 import { getQuorum, smartSum } from '../utils/redlock.js'
 
@@ -47,7 +48,7 @@ export async function acquireRedlockMultiSemaphore(
       return true
     } else {
       const promises = clients.map(client =>
-        client.zrem(key, identifier).catch(() => 0)
+        redisZRem(client, key, identifier).catch(() => 0)
       )
       await Promise.all(promises)
       await delay(retryInterval, abortSignal)
